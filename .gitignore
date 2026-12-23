@@ -1,0 +1,16 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.egg-info/
+build/
+dist/
+
+# Your own music and settings never belong here (Dropbeat keeps them in ~/Music and ~/.config/dropbeat)
+*.mp3
+*.m4a
+*.m3u8
+*.json
+*.log
+.env
