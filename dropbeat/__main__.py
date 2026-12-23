@@ -4,6 +4,7 @@ import os
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 
 def headless_sync() -> None:
@@ -25,7 +26,7 @@ def headless_sync() -> None:
     total = sum(len(v) for v in results.values())
     if total and shutil.which("notify-send"):
         parts = ", ".join(f"{len(v)} in {k}" for k, v in results.items() if v)
-        subprocess.run(["notify-send", "-a", "Dropbeat", "-i", "media-optical-audio",
+        subprocess.run(["notify-send", "-a", "Dropbeat", "-i", str(Path(__file__).with_name("icon.png")),
                         f"{total} new song{'s' if total != 1 else ''}", f"{parts}. Open Dropbeat to send them to your iPhone."])
 
 

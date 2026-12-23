@@ -40,7 +40,12 @@ COVER = 150
 
 # ---------- helpers ----------
 
+ICON_FILE = Path(__file__).with_name("icon.png")
+
+
 def app_icon() -> QIcon:
+    if ICON_FILE.exists():
+        return QIcon(str(ICON_FILE))
     return QIcon.fromTheme("media-optical-audio", QApplication.style().standardIcon(QStyle.SP_MediaPlay))
 
 
@@ -91,7 +96,7 @@ def notify(tray: QSystemTrayIcon | None, title: str, text: str) -> None:
     if tray and tray.isVisible() and QSystemTrayIcon.supportsMessages():
         tray.showMessage(title, text, app_icon(), 8000)
     elif shutil.which("notify-send"):
-        subprocess.Popen(["notify-send", "-a", "Dropbeat", "-i", "media-optical-audio", title, text])
+        subprocess.Popen(["notify-send", "-a", "Dropbeat", "-i", str(ICON_FILE) if ICON_FILE.exists() else "media-optical-audio", title, text])
 
 
 def fmt_time(ms: int) -> str:
@@ -515,14 +520,21 @@ class MainWindow(QMainWindow):
         self.send_more.setObjectName("splitArrow")
         self.send_more.setToolTip("More ways to send")
         menu = QMenu(self)
-        menu.addSection("iPhone")
+        def heading(text, first=False):
+            # Qt's own section titles don't show in every style, so draw a small grey heading instead
+            if not first:
+                menu.addSeparator()
+            act = menu.addAction(text.upper())
+            act.setEnabled(False)
+            f = act.font(); f.setPointSizeF(max(7.0, f.pointSizeF() * 0.8) if f.pointSizeF() > 0 else 8.0); f.setBold(True); act.setFont(f)
+        heading("iPhone", first=True)
         menu.addAction("Send over Wi-Fi (VLC)", lambda: self.send_to_iphone())
         menu.addAction("Send with USB cable", lambda: self.send_usb())
-        menu.addSection("Android")
+        heading("Android")
         menu.addAction("Send with USB cable ", lambda: self.send_android_usb())
         menu.addAction("Open VLC's Remote access page…", self.open_android_vlc)
         menu.addAction("Set up Syncthing (automatic)…", self.show_syncthing)
-        menu.addSection("Any phone")
+        heading("Any phone")
         menu.addAction("Send with KDE Connect", lambda: self.send_kdeconnect())
         menu.addAction("Show QR code", self.show_qr)
         menu.addSeparator()
