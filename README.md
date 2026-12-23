@@ -4,12 +4,19 @@ Your YouTube Music playlists, downloaded and kept up to date on your Linux deskt
 
 Add a playlist link once. Every evening Dropbeat checks it, downloads new songs with their title, artist, album and a rounded cover, and tells you. Then you send them to your iPhone or Android phone with one click.
 
+![Dropbeat's library with album covers](docs/screenshot-library.png)
+
+<p>
+  <img src="docs/screenshot-lyrics.png" alt="Big cover mode with lyrics that scroll along with the song" width="64%">
+  <img src="docs/screenshot-equalizer.png" alt="The equalizer with the Rap (Bass) preset" width="34%">
+</p>
+
 > Only download music you have the right to download. Downloading from YouTube may go against YouTube's terms in your country.
 
 ## What it does
 
 - **Playlists:** add YouTube or YouTube Music playlist links. Dropbeat checks them for new songs whenever you click Sync, or every day if you set up the daily timer (see Setup).
-- **Add song:** paste one song link and pick which playlist it goes into.
+- **Add song:** paste one song link, or search YouTube by the song's name, and pick which playlist it goes into.
 - **Looks:** see-through glass like KDE's Konsole and Dolphin, six themes, or any photo as the background. Grid or list view.
 - **Player:** shuffle, repeat, a floating mini player, keyboard media keys, and KDE's media controls by the clock.
 - **Equalizer:** 10 bands and presets named by genre, like Rap (Bass) and Trap (Deep 808s). Every preset was measured on real songs so none of them distort.
