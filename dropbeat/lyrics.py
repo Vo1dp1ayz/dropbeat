@@ -109,6 +109,14 @@ def _lookup(title: str, artist: str, album: str, seconds: int) -> dict | None:
 
 def find(song, duration_ms: int) -> dict | None:
     """{'synced': [(ms, line), ...], 'plain': '...'} or None if no lyrics were found."""
+    try:
+        return _find(song, duration_ms)
+    except LookupFailed:
+        return None  # not saved, so it's looked up again later
+
+
+def _find(song, duration_ms: int) -> dict | None:
+    """Like find, but raises LookupFailed when the lyrics site can't be reached."""
     cache = _cache_file(song.path)
     if cache.exists():
         try:
@@ -117,10 +125,7 @@ def find(song, duration_ms: int) -> dict | None:
             return data if (data.get("synced") or data.get("plain") or data.get("instrumental")) else None
         except ValueError:
             pass
-    try:
-        data = _from_tags(song.path) or _lookup(song.title, song.artist, song.album, round(duration_ms / 1000))
-    except LookupFailed:
-        return None  # not saved, so it's looked up again later
+    data = _from_tags(song.path) or _lookup(song.title, song.artist, song.album, round(duration_ms / 1000))
     try:
         CACHE_DIR.mkdir(parents=True, exist_ok=True)
         cache.write_text(json.dumps(data or {"synced": [], "plain": ""}))  # remember "not found" too
@@ -141,9 +146,11 @@ def save_all(songs, log) -> int:
             length_ms = int(AudioFile(song.path).info.length * 1000)
         except Exception:
             length_ms = 0
-        if find(song, length_ms) is None:  # None means no internet: stop, try again later
+        try:
+            if _find(song, length_ms):  # None means this song has no lyrics: carry on with the next one
+                saved += 1
+        except LookupFailed:
             log("Lost the internet connection. Lyrics saved so far are kept.")
             break
-        saved += 1
         time.sleep(0.3)  # be gentle with the free lyrics site
     return saved
