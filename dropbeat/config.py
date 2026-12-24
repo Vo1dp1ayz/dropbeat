@@ -38,7 +38,7 @@ def _migrate_from_music_sync(settings: dict) -> None:
                 shutil.copy(src, archive_file(name))
 
 
-def _read_json(path: Path):
+def read_json(path: Path):
     """A settings file that got damaged (a crash mid-save, a bad hand edit) is set aside, not a crash."""
     try:
         data = json.loads(path.read_text())
@@ -49,7 +49,7 @@ def _read_json(path: Path):
         return None
 
 
-def _write_json(path: Path, data) -> None:
+def write_json(path: Path, data) -> None:
     """Save to a temporary file first, then swap it in, so a crash can never leave half a file."""
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
@@ -59,7 +59,7 @@ def _write_json(path: Path, data) -> None:
 
 def load_settings() -> dict:
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-    saved = _read_json(SETTINGS_FILE) if SETTINGS_FILE.exists() else None
+    saved = read_json(SETTINGS_FILE) if SETTINGS_FILE.exists() else None
     if saved is not None:
         settings = {**DEFAULTS, **saved}
     else:
@@ -70,13 +70,13 @@ def load_settings() -> dict:
 
 
 def save_settings(settings: dict) -> None:
-    _write_json(SETTINGS_FILE, settings)
+    write_json(SETTINGS_FILE, settings)
 
 
 def load_state() -> dict:
     """Which songs still need sending to the iPhone. Created on first run."""
-    return (_read_json(STATE_FILE) if STATE_FILE.exists() else None) or {}
+    return (read_json(STATE_FILE) if STATE_FILE.exists() else None) or {}
 
 
 def save_state(state: dict) -> None:
-    _write_json(STATE_FILE, state)
+    write_json(STATE_FILE, state)

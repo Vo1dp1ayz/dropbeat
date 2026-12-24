@@ -1,6 +1,7 @@
 """Fix a song's title, artist and album, or swap its cover."""
 from pathlib import Path
 
+from mutagen import MutagenError
 from mutagen.id3 import APIC, ID3, TALB, TIT2, TPE1
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QPixmap
@@ -66,6 +67,9 @@ class EditSongDialog(QDialog):
         path, _ = QFileDialog.getOpenFileName(self, "Choose a cover image", str(Path.home() / "Pictures"),
                                               "Images (*.png *.jpg *.jpeg *.webp *.bmp)")
         if path:
+            if QPixmap(path).isNull():
+                QMessageBox.warning(self, "Edit song info", "That image can't be opened. Try another one.")
+                return
             self.new_cover = sync.rounded_cover(Path(path).read_bytes(), self.radius)
             self._show_cover(self.new_cover)
 
@@ -92,5 +96,10 @@ class EditSongDialog(QDialog):
         if self.new_cover:
             tags.delall("APIC")
             tags.add(APIC(encoding=3, mime="image/png", type=3, desc="Cover (front)", data=self.new_cover))
-        tags.save(self.song.path, v2_version=3)
+        try:
+            tags.save(self.song.path, v2_version=3)
+        except (MutagenError, OSError):
+            QMessageBox.warning(self, "Edit song info",
+                                "Couldn't save. The song file may be damaged, or it can't be changed.")
+            return
         self.accept()

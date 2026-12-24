@@ -2,7 +2,8 @@
 from dataclasses import dataclass
 from pathlib import Path
 
-from mutagen.id3 import ID3, ID3NoHeaderError
+from mutagen import MutagenError
+from mutagen.id3 import ID3
 
 
 @dataclass
@@ -16,7 +17,7 @@ class Song:
     def cover_bytes(self) -> bytes | None:
         try:
             tags = ID3(self.path)
-        except (ID3NoHeaderError, OSError):
+        except (MutagenError, OSError):  # no tags, or damaged ones
             return None
         pics = tags.getall("APIC")
         return pics[0].data if pics else None
@@ -29,7 +30,7 @@ def read_song(path: Path, playlist: str) -> Song:
         title = str(tags.get("TIT2", title))
         artist = str(tags.get("TPE1", ""))
         album = str(tags.get("TALB", ""))
-    except (ID3NoHeaderError, OSError):
+    except (MutagenError, OSError):  # no tags, or damaged ones: show the file name instead
         pass
     return Song(path, playlist, title, artist, album)
 

@@ -262,6 +262,11 @@ class EqPlayer(QObject):
         self._drop_next()
         self.next = _Track(path, tag, leveling=self.leveling)
 
+    def forget_next(self, paths: set[str]):
+        """Don't crossfade into the queued song if it's one of these (they were deleted)."""
+        if self.next and self.next.path in paths:
+            self._drop_next()
+
     # ----- inside -----
 
     def _drop_next(self):

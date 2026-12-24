@@ -1,4 +1,5 @@
 """Sends songs to VLC on an iPhone through VLC's "Sharing via WiFi" page."""
+import http.client
 import urllib.request
 import uuid
 from pathlib import Path
@@ -16,7 +17,7 @@ def is_reachable(address: str) -> bool:
     try:
         with urllib.request.urlopen(normalize(address) + "/", timeout=4) as r:
             return r.status == 200
-    except OSError:
+    except (OSError, ValueError, http.client.HTTPException):  # no answer, or a mistyped address
         return False
 
 
@@ -35,6 +36,9 @@ def upload(address: str, path: Path) -> None:
         normalize(address) + "/upload.json", data=body, method="POST",
         headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
     )
-    with urllib.request.urlopen(req, timeout=120) as r:
-        if r.status >= 300:
-            raise OSError(f"VLC answered {r.status}")
+    try:
+        with urllib.request.urlopen(req, timeout=120) as r:
+            if r.status >= 300:
+                raise OSError(f"VLC answered {r.status}")
+    except http.client.HTTPException as e:
+        raise OSError(f"VLC gave a strange answer ({type(e).__name__})") from e

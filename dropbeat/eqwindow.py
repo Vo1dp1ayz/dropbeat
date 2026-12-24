@@ -1,9 +1,8 @@
 """The equalizer window: on/off, genre presets (with a grey hint like "Rap (Bass)"), and 10 sliders."""
-from PySide6.QtCore import QPointF, QRect, QRectF, QSize, Qt, Signal
+from PySide6.QtCore import QPointF, QRect, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPalette, QPen
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QHBoxLayout, QLabel, QPushButton, QSlider,
-                               QStyle, QStyledItemDelegate, QStyleOptionComboBox, QStylePainter, QVBoxLayout,
-                               QWidget)
+                               QStyle, QStyledItemDelegate, QStyleOptionComboBox, QStylePainter, QVBoxLayout)
 
 from . import eq, theme
 

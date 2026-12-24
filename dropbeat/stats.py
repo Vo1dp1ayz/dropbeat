@@ -1,6 +1,5 @@
 """Listening stats: how long you listen, and your most played songs and artists. Kept only on this computer."""
 import datetime as dt
-import json
 from pathlib import Path
 
 from PySide6.QtCore import QRectF, Qt
@@ -16,10 +15,7 @@ PLAY_AFTER_S = 30  # a song counts as "played" after 30 seconds (or half the son
 
 class Stats:
     def __init__(self):
-        try:
-            self.data = json.loads(FILE.read_text())
-        except (OSError, ValueError):
-            self.data = {}
+        self.data = (config.read_json(FILE) if FILE.exists() else None) or {}
         self.data.setdefault("plays", {})
         self.data.setdefault("seconds", {})
         self.data.setdefault("days", {})
@@ -41,8 +37,7 @@ class Stats:
 
     def save(self):
         if self.dirty:
-            FILE.parent.mkdir(parents=True, exist_ok=True)
-            FILE.write_text(json.dumps(self.data))
+            config.write_json(FILE, self.data)
             self.dirty = False
 
     def reset(self):

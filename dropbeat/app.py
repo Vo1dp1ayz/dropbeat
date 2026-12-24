@@ -6,7 +6,7 @@ from html import escape as html_escape
 from pathlib import Path
 
 from PySide6.QtCore import QMimeData, QSize, QSortFilterProxyModel, Qt, QThread, QTimer, QUrl, Signal
-from PySide6.QtGui import (QAction, QActionGroup, QColor, QIcon, QPainter, QPainterPath, QPalette, QPixmap,
+from PySide6.QtGui import (QActionGroup, QColor, QIcon, QPainter, QPainterPath, QPalette, QPixmap,
                            QStandardItem, QStandardItemModel)
 from PySide6.QtMultimedia import QMediaPlayer
 from PySide6.QtWidgets import (QAbstractItemView, QStackedWidget, QApplication, QCheckBox, QComboBox, QDialog,
@@ -394,8 +394,10 @@ class MainWindow(QMainWindow):
         self.queue: list[library.Song] = []
         self.up_next: list[library.Song] = []  # songs picked with "Play next"
         self.current = -1
+        self._current_deleted = False  # the current song was deleted; self.current is the one before it
         self.now_song: library.Song | None = None
         self.worker: Worker | None = None
+        self._waiting: list[tuple] = []  # jobs asked for while another one was running
 
         self.setWindowTitle("Dropbeat")
         self.setWindowIcon(app_icon())
@@ -694,7 +696,6 @@ class MainWindow(QMainWindow):
         self.sleep_label = QLabel("")
         self.sleep_label.setObjectName("muted")
         self.sleep_label.setToolTip("Sleep timer")
-        style = QApplication.style()
 
         def tool(icon, slot, tip):
             btn = QToolButton()
@@ -954,6 +955,11 @@ class MainWindow(QMainWindow):
         state["unsent"] = [p for p in state.get("unsent", []) if p not in set(gone)]
         config.save_state(state)
         self.state = state
+        self.player.forget_next(set(gone))
+        # keep our place in the queue; if the current song itself went, stay on the one before it
+        if 0 <= self.current < len(self.queue) and str(self.queue[self.current].path) in set(gone):
+            self._current_deleted = True
+        self.current -= sum(1 for s in self.queue[:self.current + 1] if str(s.path) in set(gone))
         self.queue = [s for s in self.queue if str(s.path) not in set(gone)]
         self.up_next = [s for s in self.up_next if str(s.path) not in set(gone)]
         self.reload()
@@ -991,21 +997,21 @@ class MainWindow(QMainWindow):
             self.settings["playlists"].append({"name": where, "url": ""})
             config.save_settings(self.settings)
             names.append(where)
-        self._pending_folder = where
         if not net.online(max_age=0):
             QMessageBox.information(self, "Add song", "You're offline. Your downloaded songs still play; this needs internet.")
             return
-        self._run(lambda log: sync.add_song(url, where, self.settings, log), self._song_added)
+        self._run(lambda log: sync.add_song(url, where, self.settings, log),
+                  lambda new: self._song_added(new, where))
 
-    def _song_added(self, new):
+    def _song_added(self, new, folder: str):
         self.state = config.load_state()
         self.reload()
         names = [pl["name"] for pl in self.settings["playlists"]]
-        if self._pending_folder in names:
-            self.playlist_list.setCurrentRow(names.index(self._pending_folder))
+        if folder in names:
+            self.playlist_list.setCurrentRow(names.index(folder))
         if new:
-            song = library.read_song(new[0], self._pending_folder)
-            notify(self.tray, "Song added", f"{song.title} by {song.artist}, in {self._pending_folder}")
+            song = library.read_song(new[0], folder)
+            notify(self.tray, "Song added", f"{song.title} by {song.artist}, in {folder}")
             self.statusBar().showMessage(f"Added {song.title}", 8000)
 
     def playlist_menu(self, pos):
@@ -1037,6 +1043,7 @@ class MainWindow(QMainWindow):
         self._play(self.queue[self.current])
 
     def _play(self, song: library.Song):
+        self._current_deleted = False
         self.player.setSource(QUrl.fromLocalFile(str(song.path)))
         self.player.play()
         self._show_now_playing(song)
@@ -1083,6 +1090,8 @@ class MainWindow(QMainWindow):
         if self.shuffle_btn.isChecked() and len(self.queue) > 1:
             choices = [i for i in range(len(self.queue)) if i != self.current]
             self.current = random.choice(choices)
+        elif delta < 0 and self._current_deleted:
+            self.current %= len(self.queue)  # already on the song before the deleted one
         else:
             self.current = (self.current + delta) % len(self.queue)
         self._play(self.queue[self.current])
@@ -1244,17 +1253,15 @@ class MainWindow(QMainWindow):
             idx = (self.current + 1) % len(self.queue)
         else:
             return  # end of the list
-        self.player.queue_next(str(self.queue[idx].path), ("queue", idx))
+        self.player.queue_next(str(self.queue[idx].path), ("queue", self.queue[idx]))
 
     def _crossfaded(self, tag):
-        kind, value = tag
+        kind, song = tag
         if kind == "up":
-            if self.up_next and self.up_next[0] is value:
+            if self.up_next and self.up_next[0] is song:
                 self.up_next.pop(0)
-            song = value
         else:
-            self.current = value
-            song = self.queue[value]
+            self.current = next((i for i, s in enumerate(self.queue) if s.path == song.path), self.current)
         self._show_now_playing(song)
 
     def set_sleep(self, minutes: int):
@@ -1345,15 +1352,27 @@ class MainWindow(QMainWindow):
 
     def _run(self, job, on_done):
         if self.worker and self.worker.isRunning():
+            self._waiting.append((job, on_done))
+            self.statusBar().showMessage("Dropbeat is busy. This will start by itself when the current job is done.", 6000)
             return
         self._busy(True)
         self.worker = Worker(job)
         self.worker.log.connect(lambda msg: self.statusBar().showMessage(msg))
         self.worker.finished_with.connect(on_done)
-        self.worker.finished.connect(lambda: self._busy(False))
+        self.worker.finished.connect(lambda w=self.worker: self._job_finished(w))
         self.worker.start()
 
+    def _job_finished(self, worker):
+        if worker is not self.worker:
+            return  # another job has already started
+        self._busy(False)
+        if self._waiting:
+            worker.wait()  # let the old thread end completely before it's replaced
+            self._run(*self._waiting.pop(0))
+
     def sync_now(self):
+        if any(on_done == self._sync_done for _, on_done in self._waiting):
+            return  # a sync is already waiting its turn
         if not net.online(max_age=0):
             self.statusBar().showMessage("You're offline. Your downloaded songs still play; this needs internet.", 8000)
             return
